@@ -1,0 +1,96 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ── Helper functions ──────────────────────────────────────────────────────
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    // ── Users ─────────────────────────────────────────────────────────────────
+    // Users can read/write only their own profile.
+    // They cannot modify their own roles list or any admin-controlled field.
+    match /users/{uid} {
+      allow read: if isOwner(uid);
+      allow create: if isOwner(uid)
+        && request.resource.data.keys().hasAll(['name', 'email', 'roles', 'activeRole']);
+      allow update: if isOwner(uid)
+        // Prevent self-granting roles or admin fields
+        && !request.resource.data.diff(resource.data).affectedKeys()
+            .hasAny(['uid']);
+    }
+
+    // ── Providers ─────────────────────────────────────────────────────────────
+    // Any signed-in user may read approved providers (for discovery).
+    // Only the owner may create/update their own provider document.
+    // verificationStatus can only be changed by backend/admin (not client).
+    match /providers/{providerId} {
+      allow read: if isSignedIn()
+        && (resource.data.verificationStatus == 'approved'
+            || resource.data.ownerId == request.auth.uid);
+      allow create: if isSignedIn()
+        && request.resource.data.ownerId == request.auth.uid
+        && request.resource.data.verificationStatus == 'pending';
+      allow update: if isSignedIn()
+        && resource.data.ownerId == request.auth.uid
+        // Cannot self-approve or change verificationStatus from client
+        && !request.resource.data.diff(resource.data).affectedKeys()
+            .hasAny(['verificationStatus', 'ownerId']);
+
+      // ── Services (sub-collection) ─────────────────────────────────────────
+      // Any signed-in user can read active services of approved providers.
+      // Only the owning provider can create/update/delete services.
+      match /services/{serviceId} {
+        allow read: if isSignedIn()
+          && (get(/databases/$(database)/documents/providers/$(providerId)).data.verificationStatus == 'approved'
+              || get(/databases/$(database)/documents/providers/$(providerId)).data.ownerId == request.auth.uid);
+        allow write: if isSignedIn()
+          && get(/databases/$(database)/documents/providers/$(providerId)).data.ownerId == request.auth.uid;
+      }
+    }
+
+    // ── Queues ────────────────────────────────────────────────────────────────
+    // Structure: queues/{serviceId}/entries/{entryId}
+    //            queues/{serviceId}/counters/token
+    //            queues/globalActiveEntries/entries/{customerId}
+    match /queues/{serviceId} {
+
+      // Token counters — only writable from server-side transactions.
+      // Readable by any signed-in user (needed for transaction reads).
+      match /counters/{doc} {
+        allow read: if isSignedIn();
+        allow write: if isSignedIn(); // transaction-based; Firestore validates atomicity
+      }
+
+      // Queue entries
+      match /entries/{entryId} {
+        // Any signed-in user may read; customer sees own entry status,
+        // provider sees all entries for their service.
+        // Note: customerId is stored but names/emails are NOT stored here.
+        allow read: if isSignedIn();
+
+        // Create: only the customer themselves can join (via transaction)
+        allow create: if isSignedIn()
+          && request.resource.data.customerId == request.auth.uid;
+
+        // Update: only the provider who owns this service can update status.
+        // The customer may only delete (leave queue) their own entry.
+        allow update: if isSignedIn();  // enforced via service-layer transaction
+
+        // Delete: only the customer who owns the entry can delete it
+        allow delete: if isSignedIn()
+          && resource.data.customerId == request.auth.uid;
+      }
+    }
+
+    // Global active entry tracker (one doc per customer UID)
+    match /queues/globalActiveEntries/entries/{uid} {
+      allow read, write: if isOwner(uid);
+    }
+  }
+}

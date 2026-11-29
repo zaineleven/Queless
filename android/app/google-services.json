@@ -1,0 +1,48 @@
+{
+  "project_info": {
+    "project_number": "774726727593",
+    "project_id": "queless-61951",
+    "storage_bucket": "queless-61951.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:774726727593:android:d3fe1e8c4928accc96f6b8",
+        "android_client_info": {
+          "package_name": "com.queless.app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyD8q-zxfaL-RcUmiEf4bX1niMAPFqqyl8M"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:774726727593:android:c75c047ab3583b7c96f6b8",
+        "android_client_info": {
+          "package_name": "com.zaineleven.queless"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyD8q-zxfaL-RcUmiEf4bX1niMAPFqqyl8M"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
